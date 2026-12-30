@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bunny Caretaker</title>
+<style>
+  :root {
+    --bg: #f7f0e6;
+    --card: #fdfbf7;
+    --card-border: #e6d3c0;
+    --text: #543d2b;
+    --text-light: #7c5d46;
+    --accent-brown: #8d6e63;
+    --accent-warm: #d7ccc8;
+    --primary-shadow: 0 8px 24px rgba(93, 64, 55, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f5efe6 url('assets/bg-woven.png') center / cover;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px 12px 48px;
+    color: var(--text);
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Cozy evening overlay for Nap Mode */
+  #night-overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 35%, rgba(28, 33, 62, 0.38), rgba(13, 15, 34, 0.72));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+    z-index: 1;
+  }
+  body.sleeping #night-overlay {
+    opacity: 1;
+  }
+
+  /* Tiny twinkling stars during sleep */
+  .star {
+    position: absolute;
+    color: rgba(255, 235, 150, 0.75);
+    font-size: 1rem;
+    animation: twinkle 2.5s infinite ease-in-out;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.8s;
+  }
+  body.sleeping .star { opacity: 1; }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.2; transform: scale(0.8); }
+    50% { opacity: 0.9; transform: scale(1.1); }
+  }
+
+  #app {
+    width: min(410px, 100%);
+    text-align: center;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Game Frame */
+  .game-frame {
+    background: var(--card);
+    border: 4px solid #8d6e63;
+    border-radius: 28px;
+    padding: 22px 20px 24px;
+    box-shadow: var(--primary-shadow), inset 0 2px 0 rgba(255,255,255,0.7);
+    position: relative;
+    overflow: hidden;
+    transition: background 0.6s ease, border-color 0.6s ease, box-shadow 0.6s ease;
+  }
+  .game-frame::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 2px dashed #d7ccc8;
+    border-radius: 22px;
+    pointer-events: none;
+    transition: border-color 0.6s ease;
+  }
+  body.sleeping .game-frame {
+    background: #24243b;
+    border-color: #434468;
+    box-shadow: 0 10px 30px rgba(10, 12, 28, 0.45), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  body.sleeping .game-frame::before {
+    border-color: rgba(160, 168, 204, 0.25);
+  }
+
+  /* Title & Ears */
+  .title-area {
+    position: relative;
+    margin-bottom: 14px;
+  }
+  .bunny-ears-icon {
+    font-size: 1.8rem;
+    line-height: 1;
+    margin-bottom: -4px;
+    display: inline-block;
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,0.06));
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.95rem;
+    font-weight: 850;
+    color: #5d4037;
+    letter-spacing: -0.5px;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+    transition: color 0.6s ease, text-shadow 0.6s ease;
+  }
+  body.sleeping h1 {
+    color: #ebd9c8;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.35);
+  }
+
+  /* Status Tag & Subtitle */
+  .header-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 4px 0 12px;
+  }
+  .subtitle {
+    font-size: 1.25rem;
+    font-weight: 750;
+    color: #795548;
+    transition: color 0.6s ease;
+  }
+  body.sleeping .subtitle {
+    color: #e6d5c8;
+  }
+  .mood-tag {
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 3px 9px 3px 7px;
+    border-radius: 12px;
+    background: #efe5dc;
+    border: 1.5px solid #d7ccc8;
+    color: #6d4c41;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    animation: pop-in 0.3s ease-out;
+  }
+  .mood-tag.tag-sleeping { background: #39395c; border-color: #535587; color: #d0cdeb; }
+  .mood-tag.tag-sad { background: #ffebee; border-color: #ffcdd2; color: #c62828; }
+  .mood-tag.tag-hungry { background: #e1f5fe; border-color: #b3e5fc; color: #0277bd; }
+  .mood-tag.tag-tired { background: #fff3e0; border-color: #ffe0b2; color: #ef6c00; }
+  .mood-tag.tag-unkempt { background: #f3e5f5; border-color: #e1bee7; color: #6a1b9a; }
+
+  @keyframes pop-in {
+    0% { transform: scale(0.85); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Bunny Stage */
+  #bunny-wrap {
+    position: relative;
+    width: 230px;
+    height: 230px;
+    margin: 0 auto 16px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #bunny-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 10px rgba(93, 64, 55, 0.15));
+    transform-origin: bottom center;
+    animation: bunny-breathe 3.4s ease-in-out infinite;
+    transition: opacity 0.22s ease, filter 0.6s ease;
+    will-change: transform;
+    z-index: 2;
+    position: relative;
+  }
+  #bunny-img.swap {
+    opacity: 0.25;
+  }
+
+  /* Sleep mat appearance */
+  .sleep-mat {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.6);
+    width: 220px;
+    height: 38px;
+    background: radial-gradient(ellipse, #4c4e7d, rgba(50,52,85,0));
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.7s, transform 0.7s;
+    z-index: 1;
+    border: 2px dashed rgba(255,255,255,0.15);
+  }
+  body.sleeping .sleep-mat {
+    opacity: 0.85;
+    transform: translateX(-50%) scale(1);
+  }
+
+  /* Idle States */
+  #bunny-img.mood-tired { animation: bunny-tired 4.5s ease-in-out infinite; }
+  #bunny-img.mood-sad { animation: bunny-sad 4s ease-in-out infinite; }
+  #bunny-img.mood-sleeping {
+    animation: bunny-nap 4.2s ease-in-out infinite;
+    filter: drop-shadow(0 4px 12px rgba(10, 12, 30, 0.4)) brightness(0.95);
+  }
+
+  /* Interaction Animations */
+  #bunny-img.react-feed { animation: bunny-munch 0.65s ease-in-out; }
+  #bunny-img.react-pet { animation: bunny-squish 0.55s ease-in-out; }
+  #bunny-img.react-sleep { animation: bunny-rock 0.9s ease-in-out; }
+  #bunny-img.react-brush { animation: bunny-fluff 0.65s ease-in-out; }
+
+  @keyframes bunny-breathe {
+    0%, 100% { transform: scale(1, 1) translateY(0); }
+    50%      { transform: scale(1.025, 0.975) translateY(-3px); }
+  }
+  @keyframes bunny-tired {
+    0%, 100% { transform: scale(1.02, 0.96) translateY(2px); }
+    50%      { transform: scale(1.035, 0.94) translateY(4px); }
+  }
+  @keyframes bunny-sad {
+    0%, 100% { transform: rotate(-1.5deg) scale(0.99, 0.99); }
+    50%      { transform: rotate(1.5deg) scale(0.99, 0.97) translateY(2px); }
+  }
+  @keyframes bunny-nap {
+    0%, 100% { transform: scale(1.02, 0.97) translateY(4px); }
+    50%      { transform: scale(1.04, 0.95) translateY(6px); }
+  }
+  @keyframes bunny-munch {
+    0%   { transform: scale(1, 1) translateY(0); }
+    20%  { transform: scale(1.06, 0.92) translateY(2px); }
+    45%  { transform: scale(0.95, 1.08) translateY(-16px); }
+    65%  { transform: scale(1.04, 0.95) translateY(0); }
+    82%  { transform: scale(0.98, 1.03) translateY(-5px); }
+    100% { transform: scale(1, 1) translateY(0); }
+  }
+  @keyframes bunny-squish {
+    0%   { transform: scale(1, 1); }
+    25%  { transform: scale(1.09, 0.89) rotate(-2deg); }
+    55%  { transform: scale(0.96, 1.04) rotate(2deg); }
+    80%  { transform: scale(1.03, 0.97); }
+    100% { transform: scale(1, 1); }
+  }
+  @keyframes bunny-rock {
+    0%   { transform: rotate(0deg) translateY(0); }
+    25%  { transform: rotate(-5deg) translateY(3px); }
+    60%  { transform: rotate(5deg) translateY(3px); }
+    100% { transform: rotate(0deg) translateY(0); }
+  }
+  @keyframes bunny-fluff {
+    0%   { transform: translateX(0) rotate(0deg); }
+    18%  { transform: translateX(-6px) rotate(-3deg) scale(1.02); }
+    38%  { transform: translateX(6px) rotate(3deg) scale(1.04); }
+    58%  { transform: translateX(-4px) rotate(-2deg) scale(1.03); }
+    78%  { transform: translateX(4px) rotate(2deg) scale(1.01); }
+    100% { transform: translateX(0) rotate(0deg) scale(1); }
+  }
+
+  /* Floating emoji particles */
+  #particles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 3;
+  }
+  .particle {
+    position: absolute;
+    font-size: 1.45rem;
+    opacity: 0;
+    animation: float-up 1.2s ease-out forwards;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.12));
+  }
+  @keyframes float-up {
+    0% { opacity: 0; transform: translate(0, 8px) scale(0.6); }
+    20% { opacity: 1; transform: translate(var(--dx1, 6px), -10px) scale(1.1); }
+    100% { opacity: 0; transform: translate(var(--dx2, -6px), -78px) scale(0.85); }
+  }
+
+  /* Stats Container */
+  .stats {
+    background: #fbf6f0;
+    border: 2px solid #e8decb;
+    border-radius: 18px;
+    padding: 12px 14px;
+    margin: 8px 0 16px;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+    transition: background 0.6s ease, border-color 0.6s ease;
+  }
+  body.sleeping .stats {
+    background: #2a2a44;
+    border-color: #3b3d64;
+  }
+  .bar-row {
+    display: flex;
+    align-items: center;
+    margin: 8px 0;
+    gap: 10px;
+  }
+  .bar-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+  }
+  .bar-label {
+    width: 76px;
+    text-align: left;
+    font-weight: 750;
+    font-size: 0.88rem;
+    color: var(--text-light);
+    transition: color 0.6s ease;
+  }
+  body.sleeping .bar-label {
+    color: #c9bed8;
+  }
+  .bar-track {
+    flex: 1;
+    height: 18px;
+    background: #f0e6dc;
+    border: 2.5px solid #8d6e63;
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: inset 0 2px 3px rgba(0,0,0,0.1);
+    transition: border-color 0.6s ease, background 0.6s ease;
+  }
+  body.sleeping .bar-track {
+    background: #1b1b30;
+    border-color: #5a5d8b;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 8px;
+    transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.15);
+  }
+  .bar-fill::after {
+    content: '';
+    position: absolute;
+    top: 1px; left: 1px; right: 1px; height: 3px;
+    background: rgba(255,255,255,0.3);
+    border-radius: 4px;
+  }
+  .hunger { background: linear-gradient(180deg, #53cbfb, #0288d1); }
+  .happiness { background: linear-gradient(180deg, #ffdf5d, #f57f17); }
+  .energy { background: linear-gradient(180deg, #ff6b6b, #d32f2f); }
+  .fluffiness { background: linear-gradient(180deg, #d38df0, #7b1fa2); }
+
+  /* Pulse warning for low stats */
+  .warning-pulse {
+    animation: alert-pulse 1.4s infinite alternate ease-in-out;
+  }
+  @keyframes alert-pulse {
+    0% { filter: brightness(1); }
+    100% { filter: brightness(1.25) drop-shadow(0 0 3px rgba(255,255,255,0.5)); }
+  }
+
+  /* Actions Area */
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  .actions button {
+    border: none;
+    border-radius: 16px;
+    padding: 11px 4px 9px;
+    font-weight: 750;
+    font-size: 0.82rem;
+    cursor: pointer;
+    color: #3e2723;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: transform 0.1s, opacity 0.2s, background 0.3s, box-shadow 0.1s;
+    box-shadow: 0 4px 0 rgba(93, 64, 55, 0.22);
+  }
+  .actions button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 rgba(93, 64, 55, 0.22); }
+  .actions button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 rgba(93, 64, 55, 0.22); }
+  .actions button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.1);
+  }
+  .btn-feed { background: #9be2ff; border: 2.5px solid #0288d1; }
+  .btn-pet { background: #ffe694; border: 2.5px solid #f57f17; }
+  .btn-sleep { background: #ffc9db; border: 2.5px solid #c2185b; }
+  body.sleeping .btn-sleep { background: #cbd3ff; border-color: #3f51b5; }
+  .btn-brush { background: #e3b0f5; border: 2.5px solid #7b1fa2; }
+  .btn-icon { font-size: 1.35rem; }
+
+  #message {
+    min-height: 22px;
+    margin: 4px 0 12px;
+    font-style: italic;
+    font-weight: 600;
+    color: #6d4c41;
+    font-size: 0.9rem;
+    transition: color 0.6s ease;
+  }
+  body.sleeping #message {
+    color: #e6d5c8;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+
+  /* Bottom Actions */
+  .bottom-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .bottom-actions button {
+    flex: 1;
+    min-width: 110px;
+    background: #735a4b;
+    color: #fbf6f0;
+    border: 2px solid #543d2b;
+    border-radius: 18px;
+    padding: 10px 8px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.12);
+    transition: transform 0.1s, background 0.2s;
+  }
+  .bottom-actions button:hover { transform: translateY(-1px); background: #856a5b; }
+  .bottom-actions button:active { transform: translateY(1px); }
+
+  #debug-panel {
+    margin-top: 14px;
+    padding: 12px;
+    background: rgba(255,250,245,0.94);
+    border: 2px solid #d7ccc8;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+  }
+  #debug-panel button {
+    margin: 4px;
+    padding: 7px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    color: white;
+  }
+  .hidden { display: none !important; }
+
+  /* Start Screen styling */
+  #start-screen {
+    padding: 6px 4px;
+  }
+  #start-screen label {
+    display: block;
+    margin: 18px 0 6px;
+    font-weight: 750;
+    text-align: left;
+    font-size: 0.92rem;
+    color: var(--text-light);
+  }
+  #start-screen input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 2.5px solid #d7ccc8;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text);
+    background: #fffdfb;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #start-screen input:focus {
+    border-color: #8d6e63;
+  }
+  #start-btn {
+    margin-top: 20px;
+    background: #8d6e63;
+    border: 3px solid #5d4037;
+    color: white;
+    border-radius: 18px;
+    padding: 14px 32px;
+    font-size: 1.1rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(93,64,55,0.3);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  #start-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 0 rgba(93,64,55,0.3); }
+  #start-btn:active { transform: translateY(1px); box-shadow: 0 2px 0 rgba(93,64,55,0.3); }
+</style>
+</head>
+<body>
+<div id="night-overlay" aria-hidden="true"></div>
+
+<div id="app">
+  <div class="game-frame">
+    <div id="start-screen">
+      <div class="bunny-ears-icon">🐰</div>
+      <h1>Bunny Caretaker</h1>
+      <div class="subtitle">Adopt your bunny</div>
+      <label for="name">Bunny's name</label>
+      <input id="name" type="text" maxlength="14" placeholder="e.g. Mochi" value="Mochi">
+      <button id="start-btn">Adopt this bunny ✨</button>
+    </div>
+
+    <div id="game-screen" class="hidden">
+      <div class="title-area">
+        <div class="bunny-ears-icon">🐰</div>
+        <h1>Bunny Caretaker</h1>
+        <div class="header-meta">
+          <div class="subtitle" id="pet-name">Mochi</div>
+          <div id="mood-tag" class="mood-tag">✨ Happy</div>
+        </div>
+      </div>
+
+      <div id="bunny-wrap" title="Click to pet">
+        <div class="sleep-mat" aria-hidden="true"></div>
+        <img id="bunny-img" src="assets/Bunny_default.png" alt="Your bunny">
+        <div id="particles"></div>
+      </div>
+
+      <div class="stats">
+        <div class="bar-row">
+          <div class="bar-icon" style="background:#e1f5fe;">🥣</div>
+          <div class="bar-label">Hunger</div>
+          <div class="bar-track"><div class="bar-fill hunger" id="bar-hunger"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-icon" style="background:#fff8e1;">😊</div>
+          <div class="bar-label">Happiness</div>
+          <div class="bar-track"><div class="bar-fill happiness" id="bar-happiness"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-icon" style="background:#ffebee;">❤️</div>
+          <div class="bar-label">Energy</div>
+          <div class="bar-track"><div class="bar-fill energy" id="bar-energy"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-icon" style="background:#f3e5f5;">☁️</div>
+          <div class="bar-label">Fluffiness</div>
+          <div class="bar-track"><div class="bar-fill fluffiness" id="bar-fluffiness"></div></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-feed" class="btn-feed"><span class="btn-icon">🥕</span>Feed</button>
+        <button id="btn-pet" class="btn-pet"><span class="btn-icon">👋</span>Pet</button>
+        <button id="btn-sleep" class="btn-sleep"><span class="btn-icon" id="sleep-icon">🛏️</span><span id="sleep-label">Tuck in</span></button>
+        <button id="btn-brush" class="btn-brush"><span class="btn-icon">🪮</span>Brush</button>
+      </div>
+
+      <div id="message"></div>
+
+      <div class="bottom-actions">
+        <button id="sound-toggle">🔊 Sound on</button>
+        <button id="reset-btn">🌱 New bunny</button>
+        <!--<button id="debug-toggle">🔧 Debug</button>-->
+      </div>
+      <!--<div id="debug-panel" class="hidden">
+        <div style="font-weight:700; margin-bottom:8px; font-size:0.85rem;">Debug Tools</div>
+        <button id="dbg-low-all" style="background:#5d6d7e;">Set all low</button>
+        <button id="dbg-full" style="background:#27ae60;">Set all high</button>
+        <button id="dbg-hunger" style="background:#29b6f6;">Hunger 10</button>
+        <button id="dbg-happy" style="background:#ffca28; color:#3e2723;">Happy 10</button>
+        <button id="dbg-energy" style="background:#ef5350;">Energy 10</button>
+        <button id="dbg-fluff" style="background:#ba68c8;">Fluff 10</button>
+      </div>
+      -->
+    </div>
+  </div>
+</div>
+
+<script>
+const stats = { hunger: 80, happiness: 80, energy: 80, fluffiness: 80 };
+let name = 'Mochi';
+let lastTick = Date.now();
+let isSleeping = false;
+let soundEnabled = true;
+
+let decayInterval;
+let napInterval;
+let zzzInterval;
+let messageTimer;
+let reactTimer;
+let audioCtx;
+
+const images = {
+  neutral: 'assets/Bunny_default.png',
+  hungry: 'assets/Bunny_hunger_low.png',
+  sad: 'assets/Bunny_happiness_low.png',
+  tired: 'assets/Bunny_energy_low.png',
+  unkempt: 'assets/Bunny_fluffiness_low.png',
+  sleeping: 'assets/Bunny_sleeping.png'
+};
+
+const els = {
+  start: document.getElementById('start-screen'),
+  game: document.getElementById('game-screen'),
+  nameInput: document.getElementById('name'),
+  petName: document.getElementById('pet-name'),
+  moodTag: document.getElementById('mood-tag'),
+  bunnyWrap: document.getElementById('bunny-wrap'),
+  bunnyImg: document.getElementById('bunny-img'),
+  particles: document.getElementById('particles'),
+  message: document.getElementById('message'),
+  btnFeed: document.getElementById('btn-feed'),
+  btnPet: document.getElementById('btn-pet'),
+  btnSleep: document.getElementById('btn-sleep'),
+  btnBrush: document.getElementById('btn-brush'),
+  sleepIcon: document.getElementById('sleep-icon'),
+  sleepLabel: document.getElementById('sleep-label'),
+  soundToggle: document.getElementById('sound-toggle'),
+  bars: {
+    hunger: document.getElementById('bar-hunger'),
+    happiness: document.getElementById('bar-happiness'),
+    energy: document.getElementById('bar-energy'),
+    fluffiness: document.getElementById('bar-fluffiness')
+  }
+};
+
+/* --- Cozy Web Audio sound effects --- */
+function getAudio() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (AudioContext) audioCtx = new AudioContext();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  return audioCtx;
+}
+
+function playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.08, delay = 0) {
+  if (!soundEnabled) return;
+  const ctx = getAudio();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, now);
+  if (freqEnd !== freqStart) {
+    osc.frequency.exponentialRampToValueAtTime(freqEnd, now + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(volume, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.03);
+}
+
+const sfx = {
+  adopt() {
+    playTone(523, 523, 0.14, 'triangle', 0.07, 0);
+    playTone(659, 659, 0.14, 'triangle', 0.07, 0.1);
+    playTone(784, 784, 0.24, 'triangle', 0.07, 0.2);
+  },
+  feed() {
+    playTone(320, 460, 0.08, 'triangle', 0.08, 0);
+    playTone(360, 520, 0.08, 'triangle', 0.07, 0.1);
+    playTone(400, 560, 0.1, 'triangle', 0.06, 0.2);
+  },
+  pet() {
+    playTone(520, 680, 0.16, 'sine', 0.07, 0);
+    playTone(660, 880, 0.22, 'sine', 0.06, 0.11);
+  },
+  brush() {
+    playTone(620, 920, 0.13, 'sine', 0.05, 0);
+    playTone(760, 1080, 0.13, 'sine', 0.045, 0.12);
+    playTone(900, 1220, 0.16, 'sine', 0.04, 0.24);
+  },
+  sleep() {
+    playTone(523, 440, 0.22, 'sine', 0.06, 0);
+    playTone(440, 349, 0.28, 'sine', 0.06, 0.18);
+    playTone(330, 294, 0.4, 'sine', 0.05, 0.36);
+  },
+  wake() {
+    playTone(440, 554, 0.15, 'triangle', 0.06, 0);
+    playTone(554, 659, 0.2, 'triangle', 0.06, 0.12);
+  }
+};
+
+function updateSoundButton() {
+  els.soundToggle.textContent = soundEnabled ? '🔊 Sound on' : '🔇 Muted';
+}
+
+/* --- Helpers & State --- */
+function clamp(v) { return Math.max(0, Math.min(100, v)); }
+
+function save() {
+  localStorage.setItem('bunnyPet', JSON.stringify({ stats, name, lastTick, isSleeping, soundEnabled }));
+}
+
+function load() {
+  const raw = localStorage.getItem('bunnyPet');
+  if (!raw) return false;
+  try {
+    const data = JSON.parse(raw);
+    Object.assign(stats, data.stats);
+    name = data.name || 'Mochi';
+    lastTick = data.lastTick || Date.now();
+    isSleeping = Boolean(data.isSleeping);
+    if (typeof data.soundEnabled === 'boolean') soundEnabled = data.soundEnabled;
+    return true;
+  } catch { return false; }
+}
+
+function chooseImage() {
+  if (isSleeping) return images.sleeping;
+  if (stats.hunger < 30) return images.hungry;
+  if (stats.happiness < 30) return images.sad;
+  if (stats.energy < 30) return images.tired;
+  if (stats.fluffiness < 35) return images.unkempt;
+  return images.neutral;
+}
+
+function updateMoodClassAndTag() {
+  els.bunnyImg.classList.remove('mood-tired', 'mood-sad', 'mood-sleeping');
+  els.moodTag.className = 'mood-tag';
+
+  if (isSleeping) {
+    els.bunnyImg.classList.add('mood-sleeping');
+    els.moodTag.classList.add('tag-sleeping');
+    els.moodTag.innerHTML = '💤 Sleeping';
+  } else if (stats.hunger < 30) {
+    els.moodTag.classList.add('tag-hungry');
+    els.moodTag.innerHTML = '🥣 Hungry';
+  } else if (stats.happiness < 30) {
+    els.bunnyImg.classList.add('mood-sad');
+    els.moodTag.classList.add('tag-sad');
+    els.moodTag.innerHTML = '😢 Sad';
+  } else if (stats.energy < 30) {
+    els.bunnyImg.classList.add('mood-tired');
+    els.moodTag.classList.add('tag-tired');
+    els.moodTag.innerHTML = '😴 Sleepy';
+  } else if (stats.fluffiness < 35) {
+    els.moodTag.classList.add('tag-unkempt');
+    els.moodTag.innerHTML = '💭 Unkempt';
+  } else {
+    els.moodTag.innerHTML = '✨ Joyful';
+  }
+}
+
+function updateUI() {
+  for (const key of Object.keys(stats)) {
+    els.bars[key].style.width = stats[key] + '%';
+    // Warning pulse if stat is low (< 30)
+    els.bars[key].classList.toggle('warning-pulse', stats[key] < 30);
+  }
+  els.petName.textContent = name;
+  document.body.classList.toggle('sleeping', isSleeping);
+  els.sleepIcon.textContent = isSleeping ? '☀️' : '🛏️';
+  els.sleepLabel.textContent = isSleeping ? 'Wake up' : 'Tuck in';
+  els.btnFeed.disabled = isSleeping;
+  els.btnPet.disabled = isSleeping;
+  els.btnBrush.disabled = isSleeping;
+  els.bunnyWrap.title = isSleeping ? 'Click to wake up' : 'Click to pet';
+  updateSoundButton();
+  updateMoodClassAndTag();
+
+  const next = chooseImage();
+  if (!els.bunnyImg.src.endsWith(next)) {
+    els.bunnyImg.classList.add('swap');
+    setTimeout(() => {
+      els.bunnyImg.src = next;
+      els.bunnyImg.classList.remove('swap');
+    }, 110);
+  }
+}
+
+function playReaction(className, emojis, duration = 700) {
+  const img = els.bunnyImg;
+  img.classList.remove('react-feed', 'react-pet', 'react-sleep', 'react-brush');
+  void img.offsetWidth;
+  img.classList.add(className);
+  clearTimeout(reactTimer);
+  reactTimer = setTimeout(() => {
+    img.classList.remove(className);
+  }, duration);
+
+  spawnParticles(emojis);
+}
+
+function spawnParticles(emojis) {
+  emojis.forEach((emoji, i) => {
+    const el = document.createElement('span');
+    el.className = 'particle';
+    el.textContent = emoji;
+    const x = 35 + Math.random() * 150;
+    const y = 40 + Math.random() * 80;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.animationDelay = (i * 0.12) + 's';
+    el.style.setProperty('--dx1', ((Math.random() - 0.5) * 28).toFixed(0) + 'px');
+    el.style.setProperty('--dx2', ((Math.random() - 0.5) * 44).toFixed(0) + 'px');
+    els.particles.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+    setTimeout(() => el.remove(), 1600);
+  });
+}
+
+function showMessage(text) {
+  clearTimeout(messageTimer);
+  els.message.textContent = text;
+  messageTimer = setTimeout(() => {
+    els.message.textContent = '';
+  }, 2800);
+}
+
+/* --- Nap Mode --- */
+function startNapLoops() {
+  stopNapLoops();
+  spawnParticles(['💤', '🌙']);
+  zzzInterval = setInterval(() => {
+    if (isSleeping) spawnParticles(['💤']);
+  }, 2300);
+  napInterval = setInterval(() => {
+    if (!isSleeping) return;
+    stats.energy = clamp(stats.energy + 4);
+    lastTick = Date.now();
+    if (stats.energy >= 100) {
+      wakeUp(true);
+    } else {
+      updateUI();
+      save();
+    }
+  }, 1500);
+}
+
+function stopNapLoops() {
+  clearInterval(napInterval);
+  clearInterval(zzzInterval);
+}
+
+function startNap() {
+  if (stats.energy >= 98) {
+    showMessage(`${name} isn't sleepy right now!`);
+    return;
+  }
+  isSleeping = true;
+  lastTick = Date.now();
+  sfx.sleep();
+  playReaction('react-sleep', ['💤', '🌙', '💤'], 950);
+  showMessage(`Sweet dreams, ${name}…`);
+  startNapLoops();
+  updateUI();
+  save();
+}
+
+function wakeUp(wellRested = false) {
+  isSleeping = false;
+  stats.energy = 100;
+  lastTick = Date.now();
+  stopNapLoops();
+  sfx.wake();
+  playReaction('react-pet', ['☀️', '✨', '💛'], 650);
+  showMessage(wellRested ? `${name} woke up well-rested!` : `${name} stretches and wakes up.`);
+  updateUI();
+  save();
+}
+
+/* --- Time tick --- */
+function tick() {
+  const now = Date.now();
+  const minutes = (now - lastTick) / 60000;
+  if (minutes < 0.01) return;
+
+  if (isSleeping) {
+    stats.energy = clamp(stats.energy + minutes * 12);
+    lastTick = now;
+    if (stats.energy >= 100) {
+      wakeUp(true);
+      return;
+    }
+  } else {
+    const decay = minutes * 15; // was 1.8 — much faster for kids!
+    stats.hunger = clamp(stats.hunger - decay * 1.1);
+    stats.happiness = clamp(stats.happiness - decay * 0.9);
+    stats.energy = clamp(stats.energy - decay * 0.7);
+    stats.fluffiness = clamp(stats.fluffiness - decay * 0.5);
+    lastTick = now;
+  }
+
+  updateUI();
+  save();
+}
+
+function startGame() {
+  name = els.nameInput.value.trim() || 'Mochi';
+  stats.hunger = stats.happiness = stats.energy = stats.fluffiness = 80;
+  isSleeping = false;
+  lastTick = Date.now();
+  els.start.classList.add('hidden');
+  els.game.classList.remove('hidden');
+  updateUI();
+  save();
+  startDecay();
+  sfx.adopt();
+  playReaction('react-pet', ['✨', '💛', '✨'], 600);
+  showMessage(`${name} is happy to meet you!`);
+}
+
+function resumeGame() {
+  els.start.classList.add('hidden');
+  els.game.classList.remove('hidden');
+  tick();
+  if (isSleeping) startNapLoops();
+  updateUI();
+  startDecay();
+}
+
+function startDecay() {
+  clearInterval(decayInterval);
+  decayInterval = setInterval(tick, 2000);
+}
+
+/* --- Stars backdrop generator --- */
+function createStars() {
+  for (let i = 0; i < 14; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    star.textContent = Math.random() > 0.5 ? '✦' : '★';
+    star.style.left = (Math.random() * 90 + 5) + '%';
+    star.style.top = (Math.random() * 75 + 5) + '%';
+    star.style.animationDelay = (Math.random() * 2.5) + 's';
+    document.body.appendChild(star);
+  }
+}
+createStars();
+
+/* --- Events --- */
+document.getElementById('start-btn').onclick = startGame;
+document.getElementById('reset-btn').onclick = () => {
+  if (confirm('Start over with a new bunny?')) {
+    localStorage.removeItem('bunnyPet');
+    location.reload();
+  }
+};
+
+els.soundToggle.onclick = () => {
+  soundEnabled = !soundEnabled;
+  updateSoundButton();
+  save();
+  if (soundEnabled) sfx.pet();
+};
+
+function doPet(amount = 26) {
+  if (isSleeping) {
+    wakeUp(false);
+    return;
+  }
+  stats.happiness = clamp(stats.happiness + amount);
+  sfx.pet();
+  showMessage(`${name} leans into your hand.`);
+  playReaction('react-pet', ['💛', '💕', '✨'], 600);
+  updateUI(); save();
+}
+
+els.bunnyWrap.onclick = () => doPet(10);
+
+els.btnFeed.onclick = () => {
+  if (isSleeping) return;
+  stats.hunger = clamp(stats.hunger + 28);
+  sfx.feed();
+  showMessage(`${name} munches happily!`);
+  playReaction('react-feed', ['🥕', '✨', '😋'], 700);
+  updateUI(); save();
+};
+
+els.btnPet.onclick = () => doPet(26);
+
+els.btnSleep.onclick = () => {
+  if (isSleeping) wakeUp(false);
+  else startNap();
+};
+
+els.btnBrush.onclick = () => {
+  if (isSleeping) return;
+  stats.fluffiness = clamp(stats.fluffiness + 30);
+  sfx.brush();
+  showMessage(`${name}'s fur is soft and shiny again!`);
+  playReaction('react-brush', ['✨', '☁️', '✨'], 700);
+  updateUI(); save();
+};
+/*
+document.getElementById('debug-toggle').onclick = () => {
+  const panel = document.getElementById('debug-panel');
+  const btn = document.getElementById('debug-toggle');
+  panel.classList.toggle('hidden');
+  btn.textContent = panel.classList.contains('hidden') ? '🔧 Debug' : '🔧 Hide debug';
+};
+
+function setAll(value) {
+  stats.hunger = stats.happiness = stats.energy = stats.fluffiness = value;
+  updateUI(); save();
+}
+
+document.getElementById('dbg-low-all').onclick = () => { setAll(12); showMessage('All stats set low'); };
+document.getElementById('dbg-full').onclick = () => { setAll(90); showMessage('All stats restored'); };
+document.getElementById('dbg-hunger').onclick = () => { stats.hunger = 10; updateUI(); save(); };
+document.getElementById('dbg-happy').onclick = () => { stats.happiness = 10; updateUI(); save(); };
+document.getElementById('dbg-energy').onclick = () => { stats.energy = 10; updateUI(); save(); };
+document.getElementById('dbg-fluff').onclick = () => { stats.fluffiness = 10; updateUI(); save(); };
+*/
+
+if (load()) resumeGame();
+</script>
+</body>
+</html>
